@@ -1,7 +1,9 @@
 import 'package:get_it/get_it.dart';
 
+import '../network/api_client.dart';
 import '../services/local_notification_service.dart';
 import '../../features/device_control/data/datasources/device_control_local_datasource.dart';
+import '../../features/device_control/data/datasources/device_control_remote_datasource.dart';
 import '../../features/device_control/data/repositories/device_control_repository_impl.dart';
 import '../../features/device_control/domain/repositories/device_control_repository.dart';
 import '../../features/device_control/domain/usecases/get_ac_state.dart';
@@ -11,6 +13,7 @@ import '../../features/device_control/domain/usecases/set_temperature.dart';
 import '../../features/device_control/domain/usecases/toggle_related_device.dart';
 import '../../features/device_control/presentation/bloc/ac_bloc.dart';
 import '../../features/home/data/datasources/home_local_datasource.dart';
+import '../../features/home/data/datasources/home_remote_datasource.dart';
 import '../../features/home/data/repositories/home_repository_impl.dart';
 import '../../features/home/domain/repositories/home_repository.dart';
 import '../../features/home/domain/usecases/get_energy_usage.dart';
@@ -19,17 +22,20 @@ import '../../features/home/domain/usecases/get_user_profile.dart';
 import '../../features/home/domain/usecases/toggle_device.dart';
 import '../../features/home/presentation/bloc/home_bloc.dart';
 import '../../features/notifications/data/datasources/notifications_local_datasource.dart';
+import '../../features/notifications/data/datasources/notifications_remote_datasource.dart';
 import '../../features/notifications/data/repositories/notifications_repository_impl.dart';
 import '../../features/notifications/domain/repositories/notifications_repository.dart';
 import '../../features/notifications/domain/usecases/get_notifications.dart';
 import '../../features/notifications/domain/usecases/notification_actions.dart';
 import '../../features/notifications/presentation/bloc/notifications_bloc.dart';
 import '../../features/settings/data/datasources/settings_local_datasource.dart';
+import '../../features/settings/data/datasources/settings_remote_datasource.dart';
 import '../../features/settings/data/repositories/settings_repository_impl.dart';
 import '../../features/settings/domain/repositories/settings_repository.dart';
 import '../../features/settings/domain/usecases/settings_usecases.dart';
 import '../../features/settings/presentation/bloc/settings_bloc.dart';
 import '../../features/statistics/data/datasources/statistics_local_datasource.dart';
+import '../../features/statistics/data/datasources/statistics_remote_datasource.dart';
 import '../../features/statistics/data/repositories/statistics_repository_impl.dart';
 import '../../features/statistics/domain/repositories/statistics_repository.dart';
 import '../../features/statistics/domain/usecases/get_energy_stats.dart';
@@ -40,30 +46,58 @@ final GetIt sl = GetIt.instance;
 Future<void> initDependencies({
   Duration simulatedDelay = const Duration(milliseconds: 300),
   LocalNotificationService? notificationService,
+  bool useRemoteApi = true,
 }) async {
   await sl.reset();
 
-  // Services
+  // Services & Network
+  sl.registerLazySingleton<ApiClient>(ApiClient.new);
   sl.registerLazySingleton<LocalNotificationService>(
     () => notificationService ?? FlutterLocalNotificationService(),
   );
 
   // Data sources
-  sl.registerLazySingleton<HomeLocalDataSource>(
-    () => HomeLocalDataSourceImpl(simulatedDelay: simulatedDelay),
-  );
-  sl.registerLazySingleton<DeviceControlLocalDataSource>(
-    () => DeviceControlLocalDataSourceImpl(simulatedDelay: simulatedDelay),
-  );
-  sl.registerLazySingleton<StatisticsLocalDataSource>(
-    () => StatisticsLocalDataSourceImpl(simulatedDelay: simulatedDelay),
-  );
-  sl.registerLazySingleton<NotificationsLocalDataSource>(
-    () => NotificationsLocalDataSourceImpl(simulatedDelay: simulatedDelay),
-  );
-  sl.registerLazySingleton<SettingsLocalDataSource>(
-    () => SettingsLocalDataSourceImpl(simulatedDelay: simulatedDelay),
-  );
+  sl.registerLazySingleton<HomeLocalDataSource>(() {
+    final local = HomeLocalDataSourceImpl(simulatedDelay: simulatedDelay);
+    if (!useRemoteApi) return local;
+    return HomeRemoteDataSource(apiClient: sl<ApiClient>(), fallback: local);
+  });
+  sl.registerLazySingleton<DeviceControlLocalDataSource>(() {
+    final local = DeviceControlLocalDataSourceImpl(
+      simulatedDelay: simulatedDelay,
+    );
+    if (!useRemoteApi) return local;
+    return DeviceControlRemoteDataSource(
+      apiClient: sl<ApiClient>(),
+      fallback: local,
+    );
+  });
+  sl.registerLazySingleton<StatisticsLocalDataSource>(() {
+    final local = StatisticsLocalDataSourceImpl(simulatedDelay: simulatedDelay);
+    if (!useRemoteApi) return local;
+    return StatisticsRemoteDataSource(
+      apiClient: sl<ApiClient>(),
+      fallback: local,
+    );
+  });
+  sl.registerLazySingleton<NotificationsLocalDataSource>(() {
+    final local = NotificationsLocalDataSourceImpl(
+      simulatedDelay: simulatedDelay,
+    );
+    if (!useRemoteApi) return local;
+    return NotificationsRemoteDataSource(
+      apiClient: sl<ApiClient>(),
+      fallback: local,
+    );
+  });
+  sl.registerLazySingleton<SettingsLocalDataSource>(() {
+    final local = SettingsLocalDataSourceImpl(simulatedDelay: simulatedDelay);
+    if (!useRemoteApi) return local;
+    return SettingsRemoteDataSource(
+      apiClient: sl<ApiClient>(),
+      fallback: local,
+    );
+  });
 
   // Repositories
   sl.registerLazySingleton<HomeRepository>(

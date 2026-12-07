@@ -26,6 +26,7 @@ void main() {
   setUp(() async {
     await initDependencies(
       notificationService: const NoOpLocalNotificationService(),
+      useRemoteApi: false,
     );
   });
 
@@ -203,6 +204,7 @@ void main() {
       await initDependencies(
         simulatedDelay: Duration.zero,
         notificationService: const NoOpLocalNotificationService(),
+        useRemoteApi: false,
       );
       final bloc = sl<HomeBloc>();
       addTearDown(bloc.close);
@@ -247,6 +249,7 @@ void main() {
         await initDependencies(
           simulatedDelay: Duration.zero,
           notificationService: const NoOpLocalNotificationService(),
+          useRemoteApi: false,
         );
         final bloc = sl<AcBloc>();
         addTearDown(bloc.close);
@@ -278,6 +281,7 @@ void main() {
         await initDependencies(
           simulatedDelay: Duration.zero,
           notificationService: const NoOpLocalNotificationService(),
+          useRemoteApi: false,
         );
 
         final statsBloc = sl<StatisticsBloc>();

@@ -3,15 +3,19 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/animation/fade_slide_in.dart';
 import '../../../../core/animation/pressable_scale.dart';
+import '../../../../core/di/injection.dart';
+import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../../core/widgets/app_logo.dart';
 import '../../../../core/widgets/app_switch.dart';
 import '../../../../core/widgets/liquid_glass.dart';
+import '../../../device_control/presentation/bloc/ac_bloc.dart';
 import '../../../home/presentation/bloc/home_bloc.dart';
 import '../../../notifications/domain/entities/notification_item.dart';
 import '../../../notifications/presentation/bloc/notifications_bloc.dart';
+import '../../../statistics/presentation/bloc/statistics_bloc.dart';
 import '../../domain/entities/smart_settings.dart';
 import '../bloc/settings_bloc.dart';
 
@@ -115,6 +119,24 @@ class SettingsPage extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+
+  void _showServerConfigSheet(BuildContext context) {
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ServerConfigSheet(
+        apiClient: sl<ApiClient>(),
+        onSaved: () {
+          context.read<HomeBloc>().add(const HomeStarted());
+          context.read<AcBloc>().add(const AcStarted());
+          context.read<StatisticsBloc>().add(const StatisticsStarted());
+          context.read<NotificationsBloc>().add(const NotificationsStarted());
+          context.read<SettingsBloc>().add(const SettingsStarted());
+        },
+      ),
     );
   }
 
@@ -531,6 +553,15 @@ class SettingsPage extends StatelessWidget {
                       child: Column(
                         children: [
                           _ActionRow(
+                            icon: Icons.dns_outlined,
+                            title: 'Koneksi Server VPS',
+                            trailingText: sl<ApiClient>().apiToken.isEmpty
+                                ? 'Atur Token'
+                                : 'Tersambung',
+                            onTap: () => _showServerConfigSheet(context),
+                          ),
+                          _glassDivider(),
+                          _ActionRow(
                             icon: Icons.group_outlined,
                             title: 'Anggota Rumah',
                             trailingText: '${settings.members.length} orang',
@@ -726,6 +757,202 @@ class _ActionRow extends StatelessWidget {
                 color: AppColors.textSecondary,
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ServerConfigSheet extends StatefulWidget {
+  const _ServerConfigSheet({required this.apiClient, required this.onSaved});
+
+  final ApiClient apiClient;
+  final VoidCallback onSaved;
+
+  @override
+  State<_ServerConfigSheet> createState() => _ServerConfigSheetState();
+}
+
+class _ServerConfigSheetState extends State<_ServerConfigSheet> {
+  late final TextEditingController _urlController;
+  late final TextEditingController _tokenController;
+  bool _obscureToken = true;
+  bool _testing = false;
+  String? _statusMessage;
+  bool? _statusOk;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlController = TextEditingController(text: widget.apiClient.baseUrl);
+    _tokenController = TextEditingController(text: widget.apiClient.apiToken);
+  }
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    _tokenController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _testConnection() async {
+    widget.apiClient.updateConfig(
+      baseUrl: _urlController.text,
+      apiToken: _tokenController.text,
+    );
+    setState(() {
+      _testing = true;
+      _statusMessage = null;
+    });
+    final res = await widget.apiClient.checkHealth();
+    if (!mounted) return;
+    setState(() {
+      _testing = false;
+      _statusOk = res.ok;
+      _statusMessage = res.message;
+    });
+  }
+
+  void _saveAndSync() {
+    widget.apiClient.updateConfig(
+      baseUrl: _urlController.text,
+      apiToken: _tokenController.text,
+    );
+    widget.onSaved();
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + bottomInset),
+      child: LiquidGlassContainer(
+        tone: LiquidGlassTone.light,
+        borderRadius: 28,
+        blurSigma: 28,
+        padding: const EdgeInsets.all(20),
+        child: SafeArea(
+          top: false,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Koneksi Server VPS', style: AppTheme.cardTitle(context)),
+                const SizedBox(height: 4),
+                Text(
+                  'Masukkan alamat backend Go & API Token dari .env VPS.',
+                  style: AppTheme.subtitle(context),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _urlController,
+                  keyboardType: TextInputType.url,
+                  decoration: InputDecoration(
+                    labelText: 'URL Server',
+                    hintText: 'http://43.157.226.59:8090',
+                    filled: true,
+                    fillColor: AppColors.surface.withValues(alpha: 0.72),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: _tokenController,
+                  obscureText: _obscureToken,
+                  decoration: InputDecoration(
+                    labelText: 'API Token',
+                    hintText: 'Masukkan API_TOKEN',
+                    filled: true,
+                    fillColor: AppColors.surface.withValues(alpha: 0.72),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                      borderSide: BorderSide.none,
+                    ),
+                    suffixIcon: IconButton(
+                      onPressed: () =>
+                          setState(() => _obscureToken = !_obscureToken),
+                      icon: Icon(
+                        _obscureToken
+                            ? Icons.visibility_outlined
+                            : Icons.visibility_off_outlined,
+                      ),
+                    ),
+                  ),
+                ),
+                if (_statusMessage != null) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    decoration: BoxDecoration(
+                      color:
+                          (_statusOk == true
+                                  ? AppColors.accentDeep
+                                  : AppColors.danger)
+                              .withValues(alpha: 0.14),
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      _statusMessage!,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: _statusOk == true
+                            ? AppColors.accentDeep
+                            : AppColors.danger,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: _testing ? null : _testConnection,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.dark,
+                          side: const BorderSide(color: AppColors.dark),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.pillRadius,
+                            ),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                        child: Text(_testing ? 'Menguji...' : 'Tes Koneksi'),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: _saveAndSync,
+                        style: FilledButton.styleFrom(
+                          backgroundColor: AppColors.dark,
+                          foregroundColor: AppColors.surface,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(
+                              AppTheme.pillRadius,
+                            ),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                        child: const Text('Simpan & Sinkron'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
           ),
         ),
       ),
