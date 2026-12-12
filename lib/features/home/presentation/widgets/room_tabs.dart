@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/animation/motion.dart';
+import '../../../../core/animation/spring.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../domain/entities/room.dart';
@@ -87,9 +89,8 @@ class _RoomTabsState extends State<RoomTabs> {
           key: _stackKey,
           children: [
             if (_hasMeasured)
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
+              // Indikator meregang ke tab tujuan lalu menyusut (dua pegas).
+              LiquidIndicator(
                 left: _indicatorLeft,
                 top: 0,
                 bottom: 0,
@@ -140,8 +141,11 @@ class _RoomTabsState extends State<RoomTabs> {
                           vertical: 9,
                         ),
                         child: AnimatedDefaultTextStyle(
-                          duration: const Duration(milliseconds: 220),
-                          curve: Curves.easeOutCubic,
+                          duration: Motion.fadeDuration(
+                            context,
+                            const Duration(milliseconds: 220),
+                          ),
+                          curve: MotionCurves.enter,
                           style: Theme.of(context).textTheme.bodyMedium!
                               .copyWith(
                                 fontSize: 13.5,

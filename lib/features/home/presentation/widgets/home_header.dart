@@ -4,7 +4,7 @@ import '../../../../core/animation/pressable_scale.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_format.dart';
-import '../../../../core/widgets/app_logo.dart';
+import '../../../../core/widgets/app_logo_bubble.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../domain/entities/user_profile.dart';
 
@@ -24,16 +24,8 @@ class HomeHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        LiquidGlassContainer(
-          tone: LiquidGlassTone.light,
-          borderRadius: 24,
-          blurSigma: 18,
-          child: const SizedBox(
-            width: 46,
-            height: 46,
-            child: Center(child: AppLogo(size: 28, color: AppColors.dark)),
-          ),
-        ),
+        // Tujuan shared element logo dari layar sambutan.
+        const AppLogoBubble(size: 46, logoSize: 28, borderRadius: 24),
         const SizedBox(width: 12),
         Expanded(
           child: Column(

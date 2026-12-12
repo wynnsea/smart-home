@@ -3,10 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/animation/fade_slide_in.dart';
+import '../../../../core/animation/motion.dart';
 import '../../../../core/animation/pressable_scale.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
-import '../../../../core/widgets/app_logo.dart';
+import '../../../../core/widgets/app_logo_bubble.dart';
 import '../../../../core/widgets/liquid_glass.dart';
 import '../../../../core/widgets/main_shell.dart';
 
@@ -89,16 +90,27 @@ class _OnboardingPageState extends State<OnboardingPage>
 
     _navTimer = Timer(const Duration(milliseconds: 700), () {
       if (!mounted) return;
+      // Logo "terbang" ke header beranda (shared element) selama transisi
+      // ini. Saat gerak dikurangi: tanpa logo terbang dan hanya fade singkat.
       Navigator.of(context).pushReplacement(
         PageRouteBuilder<void>(
-          transitionDuration: const Duration(milliseconds: 500),
-          reverseTransitionDuration: const Duration(milliseconds: 350),
+          transitionDuration: Motion.fadeDuration(
+            context,
+            const Duration(milliseconds: 500),
+          ),
+          reverseTransitionDuration: Motion.fadeDuration(
+            context,
+            const Duration(milliseconds: 350),
+          ),
           pageBuilder: (_, _, _) => const MainShell(),
-          transitionsBuilder: (_, animation, _, child) {
+          transitionsBuilder: (context, animation, _, child) {
             final curved = CurvedAnimation(
               parent: animation,
-              curve: Curves.easeOutCubic,
+              curve: MotionCurves.enter,
             );
+            if (Motion.isReduced(context)) {
+              return FadeTransition(opacity: curved, child: child);
+            }
             return FadeTransition(
               opacity: curved,
               child: SlideTransition(
@@ -268,12 +280,11 @@ class OnboardingLogoShowcase extends StatelessWidget {
             Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                LiquidGlassContainer(
-                  tone: LiquidGlassTone.light,
+                // Shared element: gelembung ini menyusut ke header beranda.
+                AppLogoBubble(
+                  size: logoSize + 48,
+                  logoSize: logoSize,
                   borderRadius: 40,
-                  blurSigma: 18,
-                  padding: const EdgeInsets.all(24),
-                  child: AppLogo(size: logoSize, color: AppColors.dark),
                 ),
                 const SizedBox(height: 16),
                 LiquidGlassContainer(
@@ -389,7 +400,23 @@ class _FingerprintButton extends StatelessWidget {
                     height: 64,
                     child: Center(
                       child: AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
+                        duration: Motion.fadeDuration(
+                          context,
+                          const Duration(milliseconds: 220),
+                        ),
+                        transitionBuilder: (child, animation) =>
+                            disableAnimations
+                            ? FadeTransition(opacity: animation, child: child)
+                            : FadeTransition(
+                                opacity: animation,
+                                child: ScaleTransition(
+                                  scale: Tween<double>(
+                                    begin: 0.6,
+                                    end: 1,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              ),
                         child: isAuthenticating
                             ? const SizedBox(
                                 key: ValueKey('loading'),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/animation/pressable_scale.dart';
+import '../../../../core/animation/rolling_number.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/date_format.dart';
@@ -58,7 +59,6 @@ class _EnergyCardState extends State<EnergyCard>
 
   @override
   Widget build(BuildContext context) {
-    final disableAnimations = MediaQuery.disableAnimationsOf(context);
     final energy = widget.energyUsage;
 
     return LiquidGlassContainer(
@@ -138,37 +138,29 @@ class _EnergyCardState extends State<EnergyCard>
                           FittedBox(
                             fit: BoxFit.scaleDown,
                             alignment: Alignment.centerLeft,
-                            child: TweenAnimationBuilder<double>(
-                              tween: Tween<double>(begin: 0, end: energy.kwh),
-                              duration: disableAnimations
-                                  ? Duration.zero
-                                  : const Duration(seconds: 1),
-                              curve: Curves.easeOutCubic,
-                              builder: (context, value, _) {
-                                return Row(
-                                  crossAxisAlignment:
-                                      CrossAxisAlignment.baseline,
-                                  textBaseline: TextBaseline.alphabetic,
-                                  children: [
-                                    Text(
-                                      value.toStringAsFixed(1),
-                                      style: AppTheme.energyValue(context),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'kWh',
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .bodySmall
-                                          ?.copyWith(
-                                            color: AppColors.surface,
-                                            fontSize: 13,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                    ),
-                                  ],
-                                );
-                              },
+                            // Angka bergulung dari 0 saat kartu tampil, lalu
+                            // hanya digit yang berubah yang ikut bergulung.
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.baseline,
+                              textBaseline: TextBaseline.alphabetic,
+                              children: [
+                                RollingNumber(
+                                  value: energy.kwh,
+                                  fractionDigits: 1,
+                                  rollOnFirstBuild: true,
+                                  style: AppTheme.energyValue(context),
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  'kWh',
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        color: AppColors.surface,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                ),
+                              ],
                             ),
                           ),
                           const SizedBox(height: 6),

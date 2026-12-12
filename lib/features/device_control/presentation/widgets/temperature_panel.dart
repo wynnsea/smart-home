@@ -1,5 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/animation/hero_tags.dart';
+import '../../../../core/animation/motion.dart';
+import '../../../../core/animation/rolling_number.dart';
+import '../../../../core/animation/shared_element.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_switch.dart';
@@ -15,7 +19,6 @@ class TemperaturePanel extends StatefulWidget {
     required this.title,
     required this.isOn,
     required this.suhu,
-    required this.previousSuhu,
     required this.mode,
     required this.onPowerChanged,
     required this.onTemperatureChanged,
@@ -26,7 +29,6 @@ class TemperaturePanel extends StatefulWidget {
   final String title;
   final bool isOn;
   final int suhu;
-  final int previousSuhu;
   final AcMode mode;
   final ValueChanged<bool> onPowerChanged;
   final ValueChanged<int> onTemperatureChanged;
@@ -82,8 +84,6 @@ class _TemperaturePanelState extends State<TemperaturePanel>
 
   @override
   Widget build(BuildContext context) {
-    final isIncreasing = widget.suhu >= widget.previousSuhu;
-
     return LiquidGlassContainer(
       tone: LiquidGlassTone.light,
       borderRadius: AppTheme.cardRadius,
@@ -93,8 +93,10 @@ class _TemperaturePanelState extends State<TemperaturePanel>
         children: [
           Row(
             children: [
-              Hero(
-                tag: 'device-icon-${widget.deviceId}',
+              // Ikon & nama "mendarat" di sini dari kartu beranda.
+              SharedElement(
+                tag: HeroTags.deviceIcon(widget.deviceId),
+                flightShuttleBuilder: SharedElementShuttles.crossFade,
                 child: Material(
                   type: MaterialType.transparency,
                   child: Container(
@@ -122,11 +124,20 @@ class _TemperaturePanelState extends State<TemperaturePanel>
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Text(
-                  widget.title,
-                  style: AppTheme.cardTitle(context),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                // Align: kotak shared element selebar teksnya saja, sama
+                // seperti di kartu, agar skala selama terbang konsisten.
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SharedElement(
+                    tag: HeroTags.deviceTitle(widget.deviceId),
+                    flightShuttleBuilder: SharedElementShuttles.crossFade,
+                    child: Text(
+                      widget.title,
+                      style: AppTheme.cardTitle(context),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: 8),
@@ -140,42 +151,23 @@ class _TemperaturePanelState extends State<TemperaturePanel>
           const SizedBox(height: 22),
           AnimatedOpacity(
             opacity: widget.isOn ? 1.0 : 0.45,
-            duration: const Duration(milliseconds: 250),
-            curve: Curves.easeOutCubic,
+            duration: Motion.fadeDuration(
+              context,
+              const Duration(milliseconds: 250),
+            ),
+            curve: MotionCurves.enter,
             child: IgnorePointer(
               ignoring: !widget.isOn,
               child: Column(
                 children: [
-                  ClipRect(
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 220),
-                      switchInCurve: Curves.easeOutCubic,
-                      switchOutCurve: Curves.easeOutCubic,
-                      transitionBuilder: (child, animation) {
-                        final isIncoming =
-                            child.key == ValueKey<int>(widget.suhu);
-                        final direction = isIncreasing ? 1.0 : -1.0;
-                        final begin = isIncoming
-                            ? Offset(0, 0.35 * direction)
-                            : Offset(0, -0.35 * direction);
-                        return FadeTransition(
-                          opacity: animation,
-                          child: SlideTransition(
-                            position: Tween<Offset>(
-                              begin: begin,
-                              end: Offset.zero,
-                            ).animate(animation),
-                            child: child,
-                          ),
-                        );
-                      },
-                      child: Text(
-                        'Level ${widget.suhu}',
-                        key: ValueKey<int>(widget.suhu),
-                        style: AppTheme.temperatureValue(context)
-                            .copyWith(fontSize: 44),
-                      ),
-                    ),
+                  // Digit level bergulung naik/turun mengikuti slider;
+                  // geser cepat tetap mulus karena pegas meneruskan
+                  // kecepatannya.
+                  RollingNumber(
+                    value: widget.suhu,
+                    prefix: 'Level ',
+                    style: AppTheme.temperatureValue(context)
+                        .copyWith(fontSize: 44),
                   ),
                   const SizedBox(height: 4),
                   Text('Kecepatan Kipas', style: AppTheme.subtitle(context)),

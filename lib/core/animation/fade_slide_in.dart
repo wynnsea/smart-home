@@ -2,14 +2,16 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import 'motion.dart';
+
 class FadeSlideIn extends StatefulWidget {
   const FadeSlideIn({
     super.key,
     required this.child,
     this.delay = Duration.zero,
-    this.duration = const Duration(milliseconds: 450),
+    this.duration = MotionDurations.long,
     this.offsetY = 24,
-    this.curve = Curves.easeOutCubic,
+    this.curve = MotionCurves.enter,
   });
 
   final Widget child;
@@ -39,13 +41,16 @@ class _FadeSlideInState extends State<FadeSlideIn>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-
-    if (MediaQuery.disableAnimationsOf(context)) {
+    if (Motion.isReduced(context)) {
+      _started = true;
+      _delayTimer?.cancel();
       _controller.value = 1;
       return;
     }
+    // Tab IndexedStack yang tersembunyi menunda animasi masuknya sampai
+    // tab itu dibuka, agar animasinya tidak selesai tanpa terlihat.
+    if (_started || !Visibility.of(context)) return;
+    _started = true;
 
     if (widget.delay == Duration.zero) {
       _controller.forward();
@@ -69,6 +74,8 @@ class _FadeSlideInState extends State<FadeSlideIn>
   Widget build(BuildContext context) {
     return FadeTransition(
       opacity: _animation,
+      // Animasi masuk bersifat dekoratif: konten tetap terbaca pembaca layar.
+      alwaysIncludeSemantics: true,
       child: AnimatedBuilder(
         animation: _animation,
         child: widget.child,

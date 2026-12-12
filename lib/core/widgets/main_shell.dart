@@ -47,10 +47,19 @@ class _MainShellState extends State<MainShell> {
         child: IndexedStack(
           index: _currentIndex,
           children: [
-            HomePage(onNavigateTab: _selectTab),
-            const StatisticsPage(),
-            const NotificationsPage(),
-            const SettingsPage(),
+            for (final (index, page) in [
+              HomePage(onNavigateTab: _selectTab),
+              const StatisticsPage(),
+              const NotificationsPage(),
+              const SettingsPage(),
+            ].indexed)
+              // Tab tersembunyi tetap hidup (state terjaga) tetapi animasinya
+              // dibekukan dan shared element-nya tidak ikut terbang, agar
+              // tidak ada Hero ganda/tak terlihat saat berpindah halaman.
+              HeroMode(
+                enabled: index == _currentIndex,
+                child: TickerMode(enabled: index == _currentIndex, child: page),
+              ),
           ],
         ),
       ),

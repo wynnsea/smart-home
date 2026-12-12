@@ -1,8 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/animation/animated_presence.dart';
 import '../../../../core/animation/fade_slide_in.dart';
+import '../../../../core/animation/morph_button.dart';
+import '../../../../core/animation/motion.dart';
 import '../../../../core/animation/pressable_scale.dart';
+import '../../../../core/animation/reduced_motion.dart';
+import '../../../../core/animation/rolling_number.dart';
 import '../../../../core/di/injection.dart';
 import '../../../../core/network/api_client.dart';
 import '../../../../core/theme/app_colors.dart';
@@ -159,10 +166,7 @@ class SettingsPage extends StatelessWidget {
                 children: [
                   const AppLogo(size: 64, color: AppColors.dark),
                   const SizedBox(height: 12),
-                  Text(
-                    'Smart Home',
-                    style: AppTheme.greeting(sheetContext),
-                  ),
+                  Text('Smart Home', style: AppTheme.greeting(sheetContext)),
                   const SizedBox(height: 4),
                   Text(
                     'Versi 1.0.0 • Liquid Glass Edition',
@@ -271,8 +275,9 @@ class SettingsPage extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                               ),
                               const SizedBox(height: 6),
-                              Text(
-                                '$activeDevices/$totalDevices perangkat aktif',
+                              RollingNumber(
+                                value: activeDevices,
+                                suffix: '/$totalDevices perangkat aktif',
                                 style: Theme.of(context).textTheme.labelSmall
                                     ?.copyWith(
                                       color: AppColors.accent,
@@ -384,7 +389,12 @@ class SettingsPage extends StatelessWidget {
                                 ),
                                 child: Row(
                                   children: [
-                                    Container(
+                                    AnimatedContainer(
+                                      duration: Motion.fadeDuration(
+                                        context,
+                                        MotionDurations.medium,
+                                      ),
+                                      curve: MotionCurves.enter,
                                       padding: const EdgeInsets.symmetric(
                                         horizontal: 10,
                                         vertical: 6,
@@ -535,6 +545,8 @@ class SettingsPage extends StatelessWidget {
                                 .read<SettingsBloc>()
                                 .add(SettingsPreferenceToggled(autoSync: val)),
                           ),
+                          _glassDivider(),
+                          _ReduceMotionRow(userReduced: state.reduceMotion),
                         ],
                       ),
                     ),
@@ -620,7 +632,9 @@ class _SceneGlassTile extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Container(
+            AnimatedContainer(
+              duration: Motion.fadeDuration(context, MotionDurations.medium),
+              curve: MotionCurves.enter,
               width: 36,
               height: 36,
               decoration: BoxDecoration(
@@ -678,7 +692,9 @@ class _PreferenceToggleRow extends StatelessWidget {
   final String title;
   final String subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+
+  /// `null` = baris dikunci (tidak bisa diubah dari aplikasi).
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -708,9 +724,46 @@ class _PreferenceToggleRow extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          AppSwitch(value: value, onChanged: onChanged, semanticLabel: title),
+          AnimatedOpacity(
+            opacity: onChanged == null ? 0.5 : 1,
+            duration: Motion.fadeDuration(context, MotionDurations.short),
+            child: AppSwitch(
+              value: value,
+              onChanged: onChanged,
+              semanticLabel: title,
+            ),
+          ),
         ],
       ),
+    );
+  }
+}
+
+/// "Kurangi Gerakan": pilihan di aplikasi yang digabung dengan pengaturan
+/// aksesibilitas sistem. Bila sistem sudah meminta gerak dikurangi, baris ini
+/// terkunci menyala karena aplikasi wajib mematuhinya.
+class _ReduceMotionRow extends StatelessWidget {
+  const _ReduceMotionRow({required this.userReduced});
+
+  final bool userReduced;
+
+  @override
+  Widget build(BuildContext context) {
+    final systemReduced = MotionPreferences.maybeOf(context)?.systemReduced;
+    final lockedBySystem = systemReduced ?? false;
+
+    return _PreferenceToggleRow(
+      icon: Icons.slow_motion_video_rounded,
+      title: 'Kurangi Gerakan',
+      subtitle: lockedBySystem
+          ? 'Aktif mengikuti pengaturan aksesibilitas perangkat'
+          : 'Ganti animasi geser, pegas & zoom dengan fade singkat',
+      value: lockedBySystem || userReduced,
+      onChanged: lockedBySystem
+          ? null
+          : (value) => context.read<SettingsBloc>().add(
+              SettingsReduceMotionToggled(value),
+            ),
     );
   }
 }
@@ -782,6 +835,22 @@ class _ServerConfigSheetState extends State<_ServerConfigSheet> {
   String? _statusMessage;
   bool? _statusOk;
 
+  /// Hasil tes yang sedang ditampilkan tombol (centang/silang) sebelum
+  /// tombol kembali ber-morph ke label.
+  MorphButtonStatus? _resultFlash;
+  Timer? _flashTimer;
+
+  static final AnimatedSwitcherLayoutBuilder _statusLayout =
+      SwitcherLayouts.sizeToCurrent(
+        alignment: Alignment.topCenter,
+        constrainWidth: true,
+      );
+
+  MorphButtonStatus get _testStatus {
+    if (_testing) return MorphButtonStatus.loading;
+    return _resultFlash ?? MorphButtonStatus.idle;
+  }
+
   @override
   void initState() {
     super.initState();
@@ -791,6 +860,7 @@ class _ServerConfigSheetState extends State<_ServerConfigSheet> {
 
   @override
   void dispose() {
+    _flashTimer?.cancel();
     _urlController.dispose();
     _tokenController.dispose();
     super.dispose();
@@ -801,8 +871,10 @@ class _ServerConfigSheetState extends State<_ServerConfigSheet> {
       baseUrl: _urlController.text,
       apiToken: _tokenController.text,
     );
+    _flashTimer?.cancel();
     setState(() {
       _testing = true;
+      _resultFlash = null;
       _statusMessage = null;
     });
     final res = await widget.apiClient.checkHealth();
@@ -811,6 +883,12 @@ class _ServerConfigSheetState extends State<_ServerConfigSheet> {
       _testing = false;
       _statusOk = res.ok;
       _statusMessage = res.message;
+      _resultFlash = res.ok
+          ? MorphButtonStatus.success
+          : MorphButtonStatus.failure;
+    });
+    _flashTimer = Timer(const Duration(milliseconds: 1600), () {
+      if (mounted) setState(() => _resultFlash = null);
     });
   }
 
@@ -886,50 +964,71 @@ class _ServerConfigSheetState extends State<_ServerConfigSheet> {
                     ),
                   ),
                 ),
-                if (_statusMessage != null) ...[
-                  const SizedBox(height: 12),
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color:
-                          (_statusOk == true
-                                  ? AppColors.accentDeep
-                                  : AppColors.danger)
-                              .withValues(alpha: 0.14),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Text(
-                      _statusMessage!,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: _statusOk == true
-                            ? AppColors.accentDeep
-                            : AppColors.danger,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
+                // Pesan status membuka/menutup dengan mulus; pesan lama
+                // memudar sementara tingginya menyesuaikan pesan baru.
+                AnimatedSize(
+                  duration: Motion.sizeDuration(
+                    context,
+                    MotionDurations.medium,
                   ),
-                ],
+                  curve: MotionCurves.inOut,
+                  alignment: Alignment.topCenter,
+                  child: AnimatedSwitcher(
+                    duration: Motion.fadeDuration(
+                      context,
+                      MotionDurations.short,
+                    ),
+                    layoutBuilder: _statusLayout,
+                    child: _statusMessage == null
+                        ? const SizedBox(
+                            key: ValueKey('no-status'),
+                            width: double.infinity,
+                          )
+                        : Padding(
+                            key: ValueKey(_statusMessage),
+                            padding: const EdgeInsets.only(top: 12),
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 10,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    (_statusOk == true
+                                            ? AppColors.accentDeep
+                                            : AppColors.danger)
+                                        .withValues(alpha: 0.14),
+                                borderRadius: BorderRadius.circular(14),
+                              ),
+                              child: Text(
+                                _statusMessage!,
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: _statusOk == true
+                                          ? AppColors.accentDeep
+                                          : AppColors.danger,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ),
+                          ),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 Row(
                   children: [
                     Expanded(
-                      child: OutlinedButton(
-                        onPressed: _testing ? null : _testConnection,
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: AppColors.dark,
-                          side: const BorderSide(color: AppColors.dark),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(
-                              AppTheme.pillRadius,
-                            ),
-                          ),
-                          padding: const EdgeInsets.symmetric(vertical: 13),
-                        ),
-                        child: Text(_testing ? 'Menguji...' : 'Tes Koneksi'),
+                      // Morph: pill → lingkaran spinner → centang/silang →
+                      // kembali ke pill.
+                      child: MorphButton(
+                        label: 'Tes Koneksi',
+                        status: _testStatus,
+                        expand: true,
+                        background: Colors.transparent,
+                        foreground: AppColors.dark,
+                        borderColor: AppColors.dark,
+                        onPressed: _testConnection,
                       ),
                     ),
                     const SizedBox(width: 10),

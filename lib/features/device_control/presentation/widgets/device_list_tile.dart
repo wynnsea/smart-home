@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/animation/motion.dart';
+import '../../../../core/animation/rolling_number.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_switch.dart';
@@ -27,7 +29,9 @@ class DeviceListTile extends StatelessWidget {
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          Container(
+          AnimatedContainer(
+            duration: Motion.fadeDuration(context, MotionDurations.medium),
+            curve: MotionCurves.enter,
             width: 44,
             height: 44,
             decoration: BoxDecoration(
@@ -56,11 +60,9 @@ class DeviceListTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 2),
-                Text(
+                RollingText(
                   device.statusText,
                   style: AppTheme.subtitle(context),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
               ],
             ),

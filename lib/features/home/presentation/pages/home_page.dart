@@ -1,7 +1,12 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/animation/animated_presence.dart';
 import '../../../../core/animation/fade_slide_in.dart';
+import '../../../../core/animation/motion.dart';
+import '../../../../core/animation/shared_element.dart';
+import '../../../../core/animation/spring.dart';
+import '../../../../core/animation/stagger.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
 import '../../../device_control/presentation/bloc/ac_bloc.dart';
@@ -20,6 +25,13 @@ class HomePage extends StatelessWidget {
   const HomePage({super.key, this.onNavigateTab});
 
   final ValueChanged<int>? onNavigateTab;
+
+  static final SpringCurve _gridResizeCurve = SpringCurve(MotionSprings.smooth);
+  static final AnimatedSwitcherLayoutBuilder _gridLayout =
+      SwitcherLayouts.sizeToCurrent(
+        alignment: Alignment.topCenter,
+        constrainWidth: true,
+      );
 
   Future<void> _openAcDetail(
     BuildContext context,
@@ -150,45 +162,72 @@ class HomePage extends StatelessWidget {
                   ),
                 const SizedBox(height: 16),
                 if (selectedRoom != null)
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 300),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeOutCubic,
-                    transitionBuilder: (child, animation) {
-                      final isIncoming = child.key == ValueKey(selectedRoom.id);
-                      final beginOffset = isIncoming
-                          ? Offset(0.08 * slideDirection, 0)
-                          : Offset(-0.08 * slideDirection, 0);
-                      return FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: beginOffset,
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: child,
-                        ),
-                      );
-                    },
-                    child: _DeviceGrid(
-                      key: ValueKey(selectedRoom.id),
-                      room: selectedRoom,
-                      onDeviceTap: (device) {
-                        if (device.type == DeviceType.kipas ||
-                            device.type == DeviceType.ac) {
-                          _openAcDetail(context, selectedRoom, device);
-                        } else {
-                          _toggleDevice(
-                            context,
-                            selectedRoom,
-                            device,
-                            !device.isOn,
-                          );
-                        }
+                  // Layout animation: tinggi area perangkat menyesuaikan
+                  // jumlah perangkat ruangan baru dengan pegas tanpa pantulan.
+                  AnimatedSize(
+                    duration: Motion.sizeDuration(
+                      context,
+                      _gridResizeCurve.settleDuration,
+                    ),
+                    curve: _gridResizeCurve,
+                    alignment: Alignment.topCenter,
+                    clipBehavior: Clip.none,
+                    child: AnimatedSwitcher(
+                      duration: Motion.fadeDuration(
+                        context,
+                        MotionDurations.medium,
+                      ),
+                      switchInCurve: MotionCurves.enter,
+                      switchOutCurve: MotionCurves.exitReversed,
+                      layoutBuilder: _gridLayout,
+                      transitionBuilder: (child, animation) {
+                        final isIncoming =
+                            child.key == ValueKey(selectedRoom.id);
+                        // Struktur transisi selalu sama (geser nol saat
+                        // gerak dikurangi) agar state kartu tidak dibangun
+                        // ulang ketika preferensi gerak berubah.
+                        final beginOffset = Motion.isReduced(context)
+                            ? Offset.zero
+                            : Offset(
+                                (isIncoming ? 0.08 : -0.08) * slideDirection,
+                                0,
+                              );
+                        // Grid lama yang sedang keluar tidak boleh ikut
+                        // menyumbang shared element (tag bisa kembar).
+                        return ExitingHeroGuard(
+                          animation: animation,
+                          child: FadeTransition(
+                            opacity: animation,
+                            child: SlideTransition(
+                              position: Tween<Offset>(
+                                begin: beginOffset,
+                                end: Offset.zero,
+                              ).animate(animation),
+                              child: child,
+                            ),
+                          ),
+                        );
                       },
-                      onDeviceToggle: (device, isOn) {
-                        _toggleDevice(context, selectedRoom, device, isOn);
-                      },
+                      child: _DeviceGrid(
+                        key: ValueKey(selectedRoom.id),
+                        room: selectedRoom,
+                        onDeviceTap: (device) {
+                          if (device.type == DeviceType.kipas ||
+                              device.type == DeviceType.ac) {
+                            _openAcDetail(context, selectedRoom, device);
+                          } else {
+                            _toggleDevice(
+                              context,
+                              selectedRoom,
+                              device,
+                              !device.isOn,
+                            );
+                          }
+                        },
+                        onDeviceToggle: (device, isOn) {
+                          _toggleDevice(context, selectedRoom, device, isOn);
+                        },
+                      ),
                     ),
                   ),
               ],
@@ -223,56 +262,60 @@ class _DeviceGrid extends StatelessWidget {
         final minCardHeight = (cellWidth / 0.95).clamp(156.0, 210.0);
         final rowCount = (devices.length / 2).ceil();
 
-        return Column(
-          children: List.generate(rowCount, (rowIndex) {
-            final leftIndex = rowIndex * 2;
-            final rightIndex = leftIndex + 1;
-            final leftDevice = devices[leftIndex];
-            final rightDevice = rightIndex < devices.length
-                ? devices[rightIndex]
-                : null;
+        // Kartu masuk bertahap (stagger) setiap kali grid ruangan tampil.
+        return StaggerScope(
+          child: Column(
+            children: List.generate(rowCount, (rowIndex) {
+              final leftIndex = rowIndex * 2;
+              final rightIndex = leftIndex + 1;
+              final leftDevice = devices[leftIndex];
+              final rightDevice = rightIndex < devices.length
+                  ? devices[rightIndex]
+                  : null;
 
-            return Padding(
-              padding: EdgeInsets.only(
-                bottom: rowIndex == rowCount - 1 ? 0 : spacing,
-              ),
-              child: IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Expanded(
-                      child: FadeSlideIn(
-                        delay: Duration(milliseconds: 60 * leftIndex),
-                        offsetY: 18,
-                        child: DeviceCard(
-                          device: leftDevice,
-                          minHeight: minCardHeight,
-                          onTap: () => onDeviceTap(leftDevice),
-                          onToggle: (isOn) => onDeviceToggle(leftDevice, isOn),
+              return Padding(
+                padding: EdgeInsets.only(
+                  bottom: rowIndex == rowCount - 1 ? 0 : spacing,
+                ),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Expanded(
+                        child: StaggerItem(
+                          index: leftIndex,
+                          offset: const Offset(0, 18),
+                          child: DeviceCard(
+                            device: leftDevice,
+                            minHeight: minCardHeight,
+                            onTap: () => onDeviceTap(leftDevice),
+                            onToggle: (isOn) =>
+                                onDeviceToggle(leftDevice, isOn),
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: spacing),
-                    Expanded(
-                      child: rightDevice != null
-                          ? FadeSlideIn(
-                              delay: Duration(milliseconds: 60 * rightIndex),
-                              offsetY: 18,
-                              child: DeviceCard(
-                                device: rightDevice,
-                                minHeight: minCardHeight,
-                                onTap: () => onDeviceTap(rightDevice),
-                                onToggle: (isOn) =>
-                                    onDeviceToggle(rightDevice, isOn),
-                              ),
-                            )
-                          : const SizedBox.shrink(),
-                    ),
-                  ],
+                      const SizedBox(width: spacing),
+                      Expanded(
+                        child: rightDevice != null
+                            ? StaggerItem(
+                                index: rightIndex,
+                                offset: const Offset(0, 18),
+                                child: DeviceCard(
+                                  device: rightDevice,
+                                  minHeight: minCardHeight,
+                                  onTap: () => onDeviceTap(rightDevice),
+                                  onToggle: (isOn) =>
+                                      onDeviceToggle(rightDevice, isOn),
+                                ),
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                    ],
+                  ),
                 ),
-              ),
-            );
-          }),
+              );
+            }),
+          ),
         );
       },
     );

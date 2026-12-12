@@ -1,6 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/animation/hero_tags.dart';
+import '../../../../core/animation/motion.dart';
 import '../../../../core/animation/pressable_scale.dart';
+import '../../../../core/animation/rolling_number.dart';
+import '../../../../core/animation/shared_element.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_switch.dart';
@@ -36,7 +40,14 @@ class DeviceCard extends StatelessWidget {
         ? AppColors.surface.withValues(alpha: 0.24)
         : AppColors.surface.withValues(alpha: 0.95);
     final iconColor = isOn ? AppColors.surface : AppColors.dark;
-    const animDuration = Duration(milliseconds: 250);
+    final animDuration = Motion.fadeDuration(
+      context,
+      const Duration(milliseconds: 250),
+    );
+    final reduced = Motion.isReduced(context);
+    // Kipas/AC punya halaman detail: ikon dan judulnya "terbang" ke sana.
+    final hasDetailPage =
+        device.type == DeviceType.kipas || device.type == DeviceType.ac;
 
     Widget iconCircle = AnimatedContainer(
       duration: animDuration,
@@ -50,9 +61,13 @@ class DeviceCard extends StatelessWidget {
       ),
       alignment: Alignment.center,
       child: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 220),
-        transitionBuilder: (child, animation) =>
-            ScaleTransition(scale: animation, child: child),
+        duration: Motion.fadeDuration(
+          context,
+          const Duration(milliseconds: 220),
+        ),
+        transitionBuilder: (child, animation) => reduced
+            ? FadeTransition(opacity: animation, child: child)
+            : ScaleTransition(scale: animation, child: child),
         child: Icon(
           deviceTypeIcon(device.type),
           key: ValueKey('${device.id}-$isOn'),
@@ -62,8 +77,24 @@ class DeviceCard extends StatelessWidget {
       ),
     );
 
-    if (device.type == DeviceType.kipas || device.type == DeviceType.ac) {
-      iconCircle = Hero(tag: 'device-icon-${device.id}', child: iconCircle);
+    Widget title = AnimatedDefaultTextStyle(
+      duration: animDuration,
+      curve: MotionCurves.enter,
+      style: AppTheme.cardTitle(context, color: titleColor),
+      child: Text(device.nama, maxLines: 2, overflow: TextOverflow.ellipsis),
+    );
+
+    if (hasDetailPage) {
+      iconCircle = SharedElement(
+        tag: HeroTags.deviceIcon(device.id),
+        flightShuttleBuilder: SharedElementShuttles.crossFade,
+        child: iconCircle,
+      );
+      title = SharedElement(
+        tag: HeroTags.deviceTitle(device.id),
+        flightShuttleBuilder: SharedElementShuttles.crossFade,
+        child: title,
+      );
     }
 
     return PressableScale(
@@ -95,20 +126,11 @@ class DeviceCard extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
-                AnimatedDefaultTextStyle(
-                  duration: animDuration,
-                  curve: Curves.easeOutCubic,
-                  style: AppTheme.cardTitle(context, color: titleColor),
-                  child: Text(
-                    device.nama,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
+                title,
                 const SizedBox(height: 3),
                 AnimatedDefaultTextStyle(
                   duration: animDuration,
-                  curve: Curves.easeOutCubic,
+                  curve: MotionCurves.enter,
                   style: AppTheme.subtitle(context, color: subtitleColor),
                   child: Text(
                     device.jumlah,
@@ -124,17 +146,14 @@ class DeviceCard extends StatelessWidget {
                 Expanded(
                   child: AnimatedDefaultTextStyle(
                     duration: animDuration,
-                    curve: Curves.easeOutCubic,
+                    curve: MotionCurves.enter,
                     style: Theme.of(context).textTheme.bodySmall!.copyWith(
                       fontSize: 13,
                       fontWeight: FontWeight.w500,
                       color: titleColor,
                     ),
-                    child: Text(
-                      isOn ? 'Nyala' : 'Mati',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                    // Status bergulung: "Mati" naik keluar, "Nyala" masuk.
+                    child: RollingText(isOn ? 'Nyala' : 'Mati'),
                   ),
                 ),
                 const SizedBox(width: 8),

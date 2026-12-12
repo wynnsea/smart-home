@@ -1,6 +1,7 @@
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../animation/reduced_motion.dart';
 import 'app_colors.dart';
 
 abstract final class AppTheme {
@@ -30,6 +31,8 @@ abstract final class AppTheme {
         foregroundColor: AppColors.textPrimary,
       ),
       splashFactory: InkRipple.splashFactory,
+      // Transisi bawaan platform, menjadi fade saja saat gerak dikurangi.
+      pageTransitionsTheme: MotionAwarePageTransitionsBuilder.theme(),
     );
 
     final textTheme = GoogleFonts.poppinsTextTheme(base.textTheme).apply(

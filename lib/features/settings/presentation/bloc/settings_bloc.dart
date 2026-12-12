@@ -15,6 +15,7 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     on<SettingsSceneSelected>(_onSceneSelected);
     on<SettingsPreferenceToggled>(_onPreferenceToggled);
     on<SettingsScheduleToggled>(_onScheduleToggled);
+    on<SettingsReduceMotionToggled>(_onReduceMotionToggled);
   }
 
   final GetSmartSettings _getSettings;
@@ -78,5 +79,12 @@ class SettingsBloc extends Bloc<SettingsEvent, SettingsState> {
     final updated = current.copyWith(schedules: updatedSchedules);
     emit(state.copyWith(settings: updated));
     await _saveSettings(updated);
+  }
+
+  void _onReduceMotionToggled(
+    SettingsReduceMotionToggled event,
+    Emitter<SettingsState> emit,
+  ) {
+    emit(state.copyWith(reduceMotion: event.enabled));
   }
 }

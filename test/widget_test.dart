@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:smart_home/app.dart';
+import 'package:smart_home/core/animation/rolling_number.dart';
 import 'package:smart_home/core/di/injection.dart';
 import 'package:smart_home/core/services/local_notification_service.dart';
 import 'package:smart_home/core/widgets/app_bottom_nav.dart';
@@ -17,6 +18,12 @@ import 'package:smart_home/features/settings/domain/entities/smart_settings.dart
 import 'package:smart_home/features/settings/presentation/bloc/settings_bloc.dart';
 import 'package:smart_home/features/statistics/domain/entities/energy_stats.dart';
 import 'package:smart_home/features/statistics/presentation/bloc/statistics_bloc.dart';
+
+/// [RollingNumber] menggambar angka per digit, jadi dicari lewat teks utuh
+/// yang ditampilkannya.
+Finder findRollingNumber(String text) => find.byWidgetPredicate(
+  (widget) => widget is RollingNumber && widget.displayText == text,
+);
 
 void main() {
   setUpAll(() {
@@ -70,6 +77,8 @@ void main() {
 
         await tester.tap(fanSwitch);
         await tester.pump(const Duration(milliseconds: 400));
+        // Status bergulung (RollingText): teks lama hilang setelah animasinya.
+        await tester.pump(const Duration(milliseconds: 400));
 
         expect(find.text('Mati'), findsNothing);
         expect(find.text('Nyala'), findsNWidgets(2));
@@ -91,7 +100,7 @@ void main() {
 
         expect(find.byType(DeviceDetailPage), findsOneWidget);
         expect(find.text('Kecepatan Kipas'), findsOneWidget);
-        expect(find.text('Level 3'), findsOneWidget);
+        expect(findRollingNumber('Level 3'), findsOneWidget);
         expect(find.text('Otomatis'), findsOneWidget);
         expect(find.text('Ayun'), findsOneWidget);
 
@@ -116,7 +125,7 @@ void main() {
         await tester.tap(find.text('Bulan Ini'));
         await tester.pump(const Duration(milliseconds: 400));
         await tester.pump(const Duration(milliseconds: 400));
-        expect(find.text('172.5'), findsOneWidget);
+        expect(findRollingNumber('172.5'), findsOneWidget);
 
         // Tab Notifikasi: pastikan notifikasi otomatis dari toggle Kipas muncul
         await tester.tap(
@@ -192,7 +201,7 @@ void main() {
             ),
           );
           await tester.pump(const Duration(seconds: 1));
-          expect(find.text('Level 3'), findsOneWidget);
+          expect(findRollingNumber('Level 3'), findsOneWidget);
           expect(tester.takeException(), isNull);
         },
       );

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/animation/fade_slide_in.dart';
 import '../../../../core/animation/pressable_scale.dart';
+import '../../../../core/animation/stagger.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_bottom_nav.dart';
@@ -120,7 +121,6 @@ class DeviceDetailPage extends StatelessWidget {
                         title: deviceName,
                         isOn: state.isOn,
                         suhu: state.suhu,
-                        previousSuhu: state.previousSuhu,
                         mode: state.mode,
                         onPowerChanged: (isOn) {
                           context.read<AcBloc>().add(AcPowerToggled(isOn));
@@ -162,46 +162,50 @@ class DeviceDetailPage extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 18),
-                    ListView.separated(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      itemCount: state.relatedDevices.length,
-                      separatorBuilder: (_, _) => const SizedBox(height: 10),
-                      itemBuilder: (context, index) {
-                        final relatedDevice = state.relatedDevices[index];
-                        return FadeSlideIn(
-                          delay: Duration(milliseconds: 140 + index * 70),
-                          offsetY: 18,
-                          child: DeviceListTile(
-                            device: relatedDevice,
-                            onToggle: (isOn) {
-                              context.read<AcBloc>().add(
-                                AcRelatedDeviceToggled(
-                                  deviceId: relatedDevice.id,
-                                  isOn: isOn,
-                                ),
-                              );
-                              final smartNotif =
-                                  context
-                                      .read<SettingsBloc>()
-                                      .state
-                                      .settings
-                                      ?.smartNotifications ??
-                                  true;
-                              if (smartNotif) {
-                                context.read<NotificationsBloc>().add(
-                                  NotificationTestRequested(
-                                    title:
-                                        '${relatedDevice.nama} ${isOn ? "Dinyalakan" : "Dimatikan"}',
-                                    message:
-                                        '${relatedDevice.nama} sekarang ${isOn ? "menyala" : "mati"}.',
+                    StaggerScope(
+                      initialDelay: const Duration(milliseconds: 140),
+                      interval: const Duration(milliseconds: 70),
+                      child: ListView.separated(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        itemCount: state.relatedDevices.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final relatedDevice = state.relatedDevices[index];
+                          return StaggerItem(
+                            index: index,
+                            offset: const Offset(0, 18),
+                            child: DeviceListTile(
+                              device: relatedDevice,
+                              onToggle: (isOn) {
+                                context.read<AcBloc>().add(
+                                  AcRelatedDeviceToggled(
+                                    deviceId: relatedDevice.id,
+                                    isOn: isOn,
                                   ),
                                 );
-                              }
-                            },
-                          ),
-                        );
-                      },
+                                final smartNotif =
+                                    context
+                                        .read<SettingsBloc>()
+                                        .state
+                                        .settings
+                                        ?.smartNotifications ??
+                                    true;
+                                if (smartNotif) {
+                                  context.read<NotificationsBloc>().add(
+                                    NotificationTestRequested(
+                                      title:
+                                          '${relatedDevice.nama} ${isOn ? "Dinyalakan" : "Dimatikan"}',
+                                      message:
+                                          '${relatedDevice.nama} sekarang ${isOn ? "menyala" : "mati"}.',
+                                    ),
+                                  );
+                                }
+                              },
+                            ),
+                          );
+                        },
+                      ),
                     ),
                   ],
                 ),

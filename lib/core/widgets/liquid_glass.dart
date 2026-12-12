@@ -2,6 +2,7 @@ import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../animation/motion.dart';
 import '../theme/app_colors.dart';
 import '../theme/app_theme.dart';
 
@@ -150,6 +151,9 @@ class LiquidGlassContainer extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radius = BorderRadius.circular(borderRadius);
+    // Perubahan tone hanya pergantian warna, jadi tetap di-fade (singkat)
+    // saat gerak dikurangi.
+    final duration = Motion.fadeDuration(context, this.duration);
 
     final List<Color> gradientColors;
     final Color borderColor;

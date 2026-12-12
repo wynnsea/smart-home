@@ -1,19 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'motion.dart';
+import 'spring.dart';
+
+/// Mengecilkan [child] sedikit saat ditekan lalu memantul kembali saat
+/// dilepas, dengan pegas sehingga ketukan cepat berulang tetap mulus.
+/// Saat gerak dikurangi, skala tidak berubah.
 class PressableScale extends StatefulWidget {
   const PressableScale({
     super.key,
     required this.child,
     this.onTap,
     this.pressedScale = 0.96,
-    this.duration = const Duration(milliseconds: 140),
     this.enabled = true,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final double pressedScale;
-  final Duration duration;
   final bool enabled;
 
   @override
@@ -32,11 +36,15 @@ class _PressableScaleState extends State<PressableScale> {
 
   @override
   Widget build(BuildContext context) {
-    Widget content = AnimatedScale(
-      scale: _isPressed ? widget.pressedScale : 1.0,
-      duration: widget.duration,
-      curve: Curves.easeOutCubic,
+    final pressed = _isPressed && !Motion.isReduced(context);
+
+    Widget content = SpringBuilder(
+      value: pressed ? widget.pressedScale : 1.0,
+      // Turun cepat tanpa pantulan, naik kembali dengan sedikit pantulan.
+      spring: pressed ? MotionSprings.press : MotionSprings.release,
       child: widget.child,
+      builder: (context, scale, child) =>
+          Transform.scale(scale: scale, child: child),
     );
 
     if (widget.onTap != null) {

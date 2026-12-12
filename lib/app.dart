@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/animation/reduced_motion.dart';
 import 'core/di/injection.dart';
 import 'core/theme/app_theme.dart';
 import 'features/device_control/presentation/bloc/ac_bloc.dart';
@@ -45,6 +46,16 @@ class SmartHomeApp extends StatelessWidget {
         title: 'Smart Home',
         debugShowCheckedModeBanner: false,
         theme: AppTheme.light,
+        // Gabungkan pengaturan reduced motion sistem dengan pilihan di
+        // aplikasi; berlaku untuk semua halaman, dialog, dan bottom sheet.
+        builder: (context, child) =>
+            BlocSelector<SettingsBloc, SettingsState, bool>(
+              selector: (state) => state.reduceMotion,
+              builder: (context, reduceMotion) => ReducedMotionScope(
+                userReduced: reduceMotion,
+                child: child ?? const SizedBox.shrink(),
+              ),
+            ),
         home: home ?? const OnboardingPage(),
       ),
     );

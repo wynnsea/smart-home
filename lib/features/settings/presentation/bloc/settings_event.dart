@@ -54,3 +54,12 @@ final class SettingsScheduleToggled extends SettingsEvent {
   @override
   List<Object?> get props => [scheduleId, isActive];
 }
+
+final class SettingsReduceMotionToggled extends SettingsEvent {
+  const SettingsReduceMotionToggled(this.enabled);
+
+  final bool enabled;
+
+  @override
+  List<Object?> get props => [enabled];
+}

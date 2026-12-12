@@ -1,8 +1,13 @@
+import 'dart:math' as math;
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../../../core/animation/fade_slide_in.dart';
+import '../../../../core/animation/motion.dart';
 import '../../../../core/animation/pressable_scale.dart';
+import '../../../../core/animation/rolling_number.dart';
+import '../../../../core/animation/spring.dart';
+import '../../../../core/animation/stagger.dart';
 import '../../../../core/theme/app_colors.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/widgets/app_loading_indicator.dart';
@@ -10,124 +15,126 @@ import '../../../../core/widgets/liquid_glass.dart';
 import '../../domain/entities/energy_stats.dart';
 import '../bloc/statistics_bloc.dart';
 
+/// Urutan stagger elemen halaman (indeks [StaggerItem]).
+abstract final class _Slot {
+  static const header = 0;
+  static const period = 1;
+  static const summary = 2;
+  static const chart = 3;
+  static const roomsTitle = 4;
+  static const firstRoom = 5;
+}
+
 class StatisticsPage extends StatelessWidget {
   const StatisticsPage({super.key});
-
-  static String _formatRupiah(int amount) {
-    final digits = amount.toString();
-    final buffer = StringBuffer('Rp');
-    for (var i = 0; i < digits.length; i++) {
-      final fromRight = digits.length - i;
-      buffer.write(digits[i]);
-      if (fromRight > 1 && fromRight % 3 == 1) {
-        buffer.write('.');
-      }
-    }
-    return buffer.toString();
-  }
 
   @override
   Widget build(BuildContext context) {
     return SafeArea(
       bottom: false,
-      child: BlocBuilder<StatisticsBloc, StatisticsState>(
-        builder: (context, state) {
-          final stats = state.stats;
+      // Seluruh isi halaman masuk bertahap saat tab pertama kali dibuka.
+      child: StaggerScope(
+        initialDelay: const Duration(milliseconds: 40),
+        interval: const Duration(milliseconds: 50),
+        maxStaggeredItems: 11,
+        child: BlocBuilder<StatisticsBloc, StatisticsState>(
+          builder: (context, state) {
+            final stats = state.stats;
 
-          return SingleChildScrollView(
-            physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(
-              AppTheme.pagePadding,
-              14,
-              AppTheme.pagePadding,
-              108,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FadeSlideIn(
-                  delay: const Duration(milliseconds: 40),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Statistik Energi',
-                        style: AppTheme.greeting(context)
-                            .copyWith(fontSize: 22),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Pantau efisiensi listrik rumah Anda',
-                        style: AppTheme.subtitle(context),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                FadeSlideIn(
-                  delay: const Duration(milliseconds: 90),
-                  child: _PeriodSegmentedGlass(
-                    selected: state.period,
-                    onSelected: (period) => context.read<StatisticsBloc>().add(
-                      StatisticsPeriodChanged(period),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                if (stats == null)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 64),
-                    child: Center(child: AppLoadingIndicator()),
-                  )
-                else ...[
-                  FadeSlideIn(
-                    delay: const Duration(milliseconds: 140),
-                    child: _SummaryDarkGlassCard(
-                      stats: stats,
-                      formatRupiah: _formatRupiah,
+            return SingleChildScrollView(
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(
+                AppTheme.pagePadding,
+                14,
+                AppTheme.pagePadding,
+                108,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  StaggerItem(
+                    index: _Slot.header,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Statistik Energi',
+                          style: AppTheme.greeting(context)
+                              .copyWith(fontSize: 22),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Pantau efisiensi listrik rumah Anda',
+                          style: AppTheme.subtitle(context),
+                        ),
+                      ],
                     ),
                   ),
                   const SizedBox(height: 16),
-                  FadeSlideIn(
-                    delay: const Duration(milliseconds: 190),
-                    child: _EnergyBarChartCard(
-                      points: stats.points,
-                      selectedIndex: state.selectedBarIndex,
-                      formatRupiah: _formatRupiah,
-                      onSelect: (index) => context.read<StatisticsBloc>().add(
-                        StatisticsBarSelected(index),
-                      ),
+                  StaggerItem(
+                    index: _Slot.period,
+                    child: _PeriodSegmentedGlass(
+                      selected: state.period,
+                      onSelected: (period) => context
+                          .read<StatisticsBloc>()
+                          .add(StatisticsPeriodChanged(period)),
                     ),
                   ),
-                  const SizedBox(height: 18),
-                  FadeSlideIn(
-                    delay: const Duration(milliseconds: 240),
-                    child: Text(
-                      'Pemakaian per Ruangan',
-                      style: AppTheme.cardTitle(context),
+                  const SizedBox(height: 16),
+                  if (stats == null)
+                    const Padding(
+                      padding: EdgeInsets.symmetric(vertical: 64),
+                      child: Center(child: AppLoadingIndicator()),
+                    )
+                  else ...[
+                    StaggerItem(
+                      index: _Slot.summary,
+                      child: _SummaryDarkGlassCard(stats: stats),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                  ...List.generate(stats.roomBreakdowns.length, (index) {
-                    final item = stats.roomBreakdowns[index];
-                    return Padding(
-                      padding: EdgeInsets.only(
-                        bottom: index == stats.roomBreakdowns.length - 1
-                            ? 0
-                            : 10,
+                    const SizedBox(height: 16),
+                    StaggerItem(
+                      index: _Slot.chart,
+                      child: _EnergyBarChartCard(
+                        points: stats.points,
+                        selectedIndex: state.selectedBarIndex,
+                        onSelect: (index) => context.read<StatisticsBloc>().add(
+                          StatisticsBarSelected(index),
+                        ),
                       ),
-                      child: FadeSlideIn(
-                        delay: Duration(milliseconds: 260 + index * 50),
-                        offsetY: 16,
-                        child: _RoomBreakdownTile(item: item),
+                    ),
+                    const SizedBox(height: 18),
+                    StaggerItem(
+                      index: _Slot.roomsTitle,
+                      child: Text(
+                        'Pemakaian per Ruangan',
+                        style: AppTheme.cardTitle(context),
                       ),
-                    );
-                  }),
+                    ),
+                    const SizedBox(height: 12),
+                    ...List.generate(stats.roomBreakdowns.length, (index) {
+                      final item = stats.roomBreakdowns[index];
+                      return Padding(
+                        padding: EdgeInsets.only(
+                          bottom: index == stats.roomBreakdowns.length - 1
+                              ? 0
+                              : 10,
+                        ),
+                        child: StaggerItem(
+                          index: _Slot.firstRoom + index,
+                          offset: const Offset(0, 16),
+                          child: _RoomBreakdownTile(
+                            item: item,
+                            staggerIndex: _Slot.firstRoom + index,
+                          ),
+                        ),
+                      );
+                    }),
+                  ],
                 ],
-              ],
-            ),
-          );
-        },
+              ),
+            );
+          },
+        ),
       ),
     );
   }
@@ -162,9 +169,7 @@ class _PeriodSegmentedGlass extends StatelessWidget {
           final itemWidth = constraints.maxWidth / _options.length;
           return Stack(
             children: [
-              AnimatedPositioned(
-                duration: const Duration(milliseconds: 260),
-                curve: Curves.easeOutCubic,
+              LiquidIndicator(
                 left: activeIndex * itemWidth,
                 top: 0,
                 bottom: 0,
@@ -193,7 +198,10 @@ class _PeriodSegmentedGlass extends StatelessWidget {
                           ),
                           child: Center(
                             child: AnimatedDefaultTextStyle(
-                              duration: const Duration(milliseconds: 200),
+                              duration: Motion.fadeDuration(
+                                context,
+                                MotionDurations.short,
+                              ),
                               style: Theme.of(context).textTheme.labelMedium!
                                   .copyWith(
                                     fontSize: 12.5,
@@ -226,13 +234,9 @@ class _PeriodSegmentedGlass extends StatelessWidget {
 }
 
 class _SummaryDarkGlassCard extends StatelessWidget {
-  const _SummaryDarkGlassCard({
-    required this.stats,
-    required this.formatRupiah,
-  });
+  const _SummaryDarkGlassCard({required this.stats});
 
   final EnergyStats stats;
-  final String Function(int) formatRupiah;
 
   @override
   Widget build(BuildContext context) {
@@ -265,8 +269,11 @@ class _SummaryDarkGlassCard extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.baseline,
                         textBaseline: TextBaseline.alphabetic,
                         children: [
-                          Text(
-                            stats.totalKwh.toStringAsFixed(1),
+                          // Ganti periode: hanya digit yang berubah yang
+                          // bergulung, angka baru masuk/keluar dengan melebar.
+                          RollingNumber(
+                            value: stats.totalKwh,
+                            fractionDigits: 1,
                             style: AppTheme.energyValue(context),
                           ),
                           const SizedBox(width: 6),
@@ -305,8 +312,10 @@ class _SummaryDarkGlassCard extends StatelessWidget {
                       color: AppColors.accent,
                     ),
                     const SizedBox(width: 4),
-                    Text(
-                      'Hemat ${stats.savingPercent}%',
+                    RollingNumber(
+                      value: stats.savingPercent,
+                      prefix: 'Hemat ',
+                      suffix: '%',
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: AppColors.accent,
                         fontWeight: FontWeight.w600,
@@ -347,8 +356,10 @@ class _SummaryDarkGlassCard extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  formatRupiah(stats.estimatedCostRp),
+                RollingNumber(
+                  value: stats.estimatedCostRp,
+                  prefix: 'Rp',
+                  groupSeparator: '.',
                   style: AppTheme.cardTitle(context, color: AppColors.surface),
                 ),
               ],
@@ -364,13 +375,11 @@ class _EnergyBarChartCard extends StatelessWidget {
   const _EnergyBarChartCard({
     required this.points,
     required this.selectedIndex,
-    required this.formatRupiah,
     required this.onSelect,
   });
 
   final List<EnergyBarPoint> points;
   final int selectedIndex;
-  final String Function(int) formatRupiah;
   final ValueChanged<int> onSelect;
 
   @override
@@ -381,6 +390,7 @@ class _EnergyBarChartCard extends StatelessWidget {
         .map((p) => p.kwh)
         .reduce((a, b) => a > b ? a : b)
         .clamp(1.0, double.infinity);
+    final colorDuration = Motion.fadeDuration(context, MotionDurations.medium);
 
     return LiquidGlassContainer(
       tone: LiquidGlassTone.light,
@@ -417,8 +427,10 @@ class _EnergyBarChartCard extends StatelessWidget {
                   color: AppColors.dark,
                   borderRadius: BorderRadius.circular(18),
                 ),
-                child: Text(
-                  '${selectedPoint.kwh.toStringAsFixed(1)} kWh',
+                child: RollingNumber(
+                  value: selectedPoint.kwh,
+                  fractionDigits: 1,
+                  suffix: ' kWh',
                   style: Theme.of(context).textTheme.labelSmall?.copyWith(
                     color: AppColors.accent,
                     fontWeight: FontWeight.w600,
@@ -428,97 +440,105 @@ class _EnergyBarChartCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(
-            '${selectedPoint.label} • ${formatRupiah(selectedPoint.costRp)}',
-            style: AppTheme.subtitle(context, color: AppColors.textPrimary),
-          ),
+          _SelectedPointCaption(point: selectedPoint),
           const SizedBox(height: 18),
-          SizedBox(
-            height: 150,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
-              children: List.generate(points.length, (index) {
-                final point = points[index];
-                final isSelected = index == safeIndex;
-                final barHeight = ((point.kwh / maxKwh) * 104).clamp(
-                  18.0,
-                  104.0,
-                );
+          // Batang tumbuh bertahap dari kiri saat grafik pertama tampil.
+          StaggerScope(
+            initialDelay: const Duration(milliseconds: 220),
+            interval: const Duration(milliseconds: 45),
+            itemDuration: const Duration(milliseconds: 520),
+            child: SizedBox(
+              height: 150,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: List.generate(points.length, (index) {
+                  final point = points[index];
+                  final isSelected = index == safeIndex;
+                  final barHeight = ((point.kwh / maxKwh) * 104).clamp(
+                    18.0,
+                    104.0,
+                  );
 
-                return Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 4),
-                    child: PressableScale(
-                      child: Material(
-                        type: MaterialType.transparency,
-                        borderRadius: BorderRadius.circular(14),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => onSelect(index),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.end,
-                            children: [
-                              AnimatedContainer(
-                                duration: const Duration(milliseconds: 350),
-                                curve: Curves.easeOutCubic,
-                                height: barHeight,
-                                width: double.infinity,
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  gradient: isSelected
-                                      ? const LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          colors: [
-                                            AppColors.accent,
-                                            AppColors.dark,
-                                          ],
-                                        )
-                                      : LinearGradient(
-                                          begin: Alignment.topCenter,
-                                          end: Alignment.bottomCenter,
-                                          colors: [
-                                            AppColors.dark.withValues(
-                                              alpha: 0.22,
+                  return Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      child: PressableScale(
+                        child: Material(
+                          type: MaterialType.transparency,
+                          borderRadius: BorderRadius.circular(14),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            onTap: () => onSelect(index),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                _SpringBar(
+                                  height: barHeight,
+                                  staggerIndex: index,
+                                  child: AnimatedContainer(
+                                    duration: colorDuration,
+                                    curve: MotionCurves.enter,
+                                    width: double.infinity,
+                                    decoration: BoxDecoration(
+                                      borderRadius: BorderRadius.circular(12),
+                                      gradient: isSelected
+                                          ? const LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                AppColors.accent,
+                                                AppColors.dark,
+                                              ],
+                                            )
+                                          : LinearGradient(
+                                              begin: Alignment.topCenter,
+                                              end: Alignment.bottomCenter,
+                                              colors: [
+                                                AppColors.dark.withValues(
+                                                  alpha: 0.22,
+                                                ),
+                                                AppColors.dark.withValues(
+                                                  alpha: 0.1,
+                                                ),
+                                              ],
                                             ),
-                                            AppColors.dark.withValues(
-                                              alpha: 0.1,
-                                            ),
-                                          ],
-                                        ),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? AppColors.dark.withValues(alpha: 0.2)
-                                        : AppColors.surface.withValues(
-                                            alpha: 0.85,
-                                          ),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? AppColors.dark.withValues(
+                                                alpha: 0.2,
+                                              )
+                                            : AppColors.surface.withValues(
+                                                alpha: 0.85,
+                                              ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                point.label,
-                                style: Theme.of(context).textTheme.bodySmall
-                                    ?.copyWith(
-                                      fontSize: 11,
-                                      fontWeight: isSelected
-                                          ? FontWeight.w700
-                                          : FontWeight.w400,
-                                      color: isSelected
-                                          ? AppColors.textPrimary
-                                          : AppColors.textSecondary,
-                                    ),
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ],
+                                const SizedBox(height: 8),
+                                Text(
+                                  point.label,
+                                  style: Theme.of(context).textTheme.bodySmall
+                                      ?.copyWith(
+                                        fontSize: 11,
+                                        fontWeight: isSelected
+                                            ? FontWeight.w700
+                                            : FontWeight.w400,
+                                        color: isSelected
+                                            ? AppColors.textPrimary
+                                            : AppColors.textSecondary,
+                                      ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                );
-              }),
+                  );
+                }),
+              ),
             ),
           ),
         ],
@@ -527,10 +547,73 @@ class _EnergyBarChartCard extends StatelessWidget {
   }
 }
 
+/// Keterangan batang terpilih: label hari/jam bergulung, biaya bergulung
+/// per digit.
+class _SelectedPointCaption extends StatelessWidget {
+  const _SelectedPointCaption({required this.point});
+
+  final EnergyBarPoint point;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = AppTheme.subtitle(context, color: AppColors.textPrimary);
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Flexible(child: RollingText(point.label, style: style)),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6),
+          child: Text('•', style: style),
+        ),
+        RollingNumber(
+          value: point.costRp,
+          prefix: 'Rp',
+          groupSeparator: '.',
+          style: style,
+        ),
+      ],
+    );
+  }
+}
+
+/// Tinggi batang grafik: tumbuh dari 0 sesuai urutan stagger, lalu bergerak
+/// dengan pegas (sedikit memantul) setiap kali nilainya berubah.
+class _SpringBar extends StatelessWidget {
+  const _SpringBar({
+    required this.height,
+    required this.staggerIndex,
+    required this.child,
+  });
+
+  final double height;
+  final int staggerIndex;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SpringBuilder(
+      value: height,
+      from: 0,
+      spring: MotionSprings.bouncy,
+      child: child,
+      builder: (context, springHeight, bar) => StaggerBuilder(
+        index: staggerIndex,
+        child: bar,
+        builder: (context, progress, bar) => SizedBox(
+          height: math.max(0.0, springHeight) * progress,
+          child: bar,
+        ),
+      ),
+    );
+  }
+}
+
 class _RoomBreakdownTile extends StatelessWidget {
-  const _RoomBreakdownTile({required this.item});
+  const _RoomBreakdownTile({required this.item, required this.staggerIndex});
 
   final RoomEnergyBreakdown item;
+  final int staggerIndex;
 
   @override
   Widget build(BuildContext context) {
@@ -555,16 +638,19 @@ class _RoomBreakdownTile extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      '${item.activeDevices} perangkat aktif',
+                    RollingNumber(
+                      value: item.activeDevices,
+                      suffix: ' perangkat aktif',
                       style: AppTheme.subtitle(context),
                     ),
                   ],
                 ),
               ),
               const SizedBox(width: 8),
-              Text(
-                '${item.kwh.toStringAsFixed(1)} kWh',
+              RollingNumber(
+                value: item.kwh,
+                fractionDigits: 1,
+                suffix: ' kWh',
                 style: AppTheme.cardTitle(context),
               ),
             ],
@@ -580,15 +666,29 @@ class _RoomBreakdownTile extends StatelessWidget {
                   borderRadius: BorderRadius.circular(4),
                 ),
                 alignment: Alignment.centerLeft,
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 450),
-                  curve: Curves.easeOutCubic,
-                  width: constraints.maxWidth * item.percentage.clamp(0.0, 1.0),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [AppColors.dark, AppColors.accentDeep],
+                // Bar terisi seiring kartu masuk, lalu memanjang/memendek
+                // dengan pegas saat periode berganti.
+                child: SpringBuilder(
+                  value: item.percentage.clamp(0.0, 1.0),
+                  spring: MotionSprings.smooth,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: const LinearGradient(
+                        colors: [AppColors.dark, AppColors.accentDeep],
+                      ),
+                      borderRadius: BorderRadius.circular(4),
                     ),
-                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  builder: (context, fraction, bar) => StaggerBuilder(
+                    index: staggerIndex,
+                    child: bar,
+                    builder: (context, progress, bar) => SizedBox(
+                      width:
+                          constraints.maxWidth *
+                          (fraction * progress).clamp(0.0, 1.0),
+                      height: 7,
+                      child: bar,
+                    ),
                   ),
                 ),
               );

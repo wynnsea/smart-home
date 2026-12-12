@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../animation/motion.dart';
+import '../animation/spring.dart';
 import '../theme/app_colors.dart';
 
 class AppSwitch extends StatefulWidget {
@@ -53,7 +55,7 @@ class _AppSwitchState extends State<AppSwitch> {
           : AppColors.surface.withValues(alpha: 0.85);
     }
 
-    const duration = Duration(milliseconds: 200);
+    final colorDuration = Motion.fadeDuration(context, MotionDurations.short);
 
     return Semantics(
       toggled: widget.value,
@@ -67,8 +69,8 @@ class _AppSwitchState extends State<AppSwitch> {
         onTapUp: enabled ? (_) => setState(() => _isPressed = false) : null,
         onTapCancel: enabled ? () => setState(() => _isPressed = false) : null,
         child: AnimatedContainer(
-          duration: duration,
-          curve: Curves.easeOutCubic,
+          duration: colorDuration,
+          curve: MotionCurves.enter,
           width: 48,
           height: 28,
           padding: const EdgeInsets.all(3),
@@ -77,15 +79,25 @@ class _AppSwitchState extends State<AppSwitch> {
             borderRadius: BorderRadius.circular(14),
             border: Border.all(color: borderColor, width: 1),
           ),
-          child: AnimatedAlign(
-            duration: duration,
-            curve: Curves.easeOutCubic,
-            alignment: widget.value
-                ? Alignment.centerRight
-                : Alignment.centerLeft,
+          // Knob berpindah dengan pegas: cepat, lalu sedikit memantul di
+          // ujung lintasan. Ketukan beruntun melanjutkan kecepatannya.
+          child: SpringBuilder(
+            value: widget.value ? 1 : 0,
+            spring: MotionSprings.snappy,
+            builder: (context, position, knob) => Align(
+              alignment: Alignment.lerp(
+                Alignment.centerLeft,
+                Alignment.centerRight,
+                position,
+              )!,
+              child: knob,
+            ),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 140),
-              curve: Curves.easeOutCubic,
+              duration: Motion.duration(
+                context,
+                const Duration(milliseconds: 140),
+              ),
+              curve: MotionCurves.enter,
               width: _isPressed ? 26 : 22,
               height: 22,
               decoration: BoxDecoration(
